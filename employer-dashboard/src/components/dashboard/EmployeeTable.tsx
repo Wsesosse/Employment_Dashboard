@@ -1,19 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
 import { fetchJson } from "@/lib/api";
 
-type JobSeeker = {
+type Worker = {
+  employment_id: number;
   job_seeker_id: number;
-  gender: string;
-  birth_date: string | null;
+  title: string;
   province: string | null;
-  applications: number;
-  first_applied: string | null;
+  applied_at: string | null;
 };
 
 const EmployeeTable = () => {
-  const { data, isLoading, error } = useQuery<JobSeeker[]>({
-    queryKey: ["jobseekers"],
-    queryFn: () => fetchJson<JobSeeker[]>("/api/employer/jobseekers"),
+  const { data, isLoading, error } = useQuery<Worker[]>({
+    queryKey: ["active-workers"],
+    queryFn: () => fetchJson<Worker[]>("/api/employer/active-workers"),
   });
 
   const rows = data || [];
@@ -35,20 +34,18 @@ const EmployeeTable = () => {
             <thead>
               <tr className="border-b border-border">
                 <th className="text-left py-2 text-muted-foreground font-medium">Seeker ID</th>
-                <th className="text-left py-2 text-muted-foreground font-medium">Gender</th>
+                <th className="text-left py-2 text-muted-foreground font-medium">Job</th>
                 <th className="text-left py-2 text-muted-foreground font-medium">Province</th>
-                <th className="text-left py-2 text-muted-foreground font-medium">Applications</th>
-                <th className="text-left py-2 text-muted-foreground font-medium">First Applied</th>
+                <th className="text-left py-2 text-muted-foreground font-medium">Applied</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.job_seeker_id} className="border-b border-border last:border-0">
                   <td className="py-3 text-card-foreground font-medium">#{r.job_seeker_id}</td>
-                  <td className="py-3 text-muted-foreground">{r.gender}</td>
+                  <td className="py-3 text-muted-foreground">{r.title}</td>
                   <td className="py-3 text-muted-foreground">{r.province || "-"}</td>
-                  <td className="py-3 text-muted-foreground">{r.applications}</td>
-                  <td className="py-3 text-muted-foreground">{r.first_applied || "-"}</td>
+                  <td className="py-3 text-muted-foreground">{r.applied_at || "-"}</td>
                 </tr>
               ))}
             </tbody>

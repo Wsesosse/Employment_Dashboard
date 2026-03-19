@@ -693,6 +693,9 @@ app.get("/dashboard/jobs/by-approval-status", async (req, res) => {
 // ----------------------------
 app.get("/api/employer/jobposts", async (req, res) => {
   try {
+    const { employer_id } = req.query;
+    const employerFilter = employer_id ? "WHERE jp.employer_id = $1" : "";
+    const params = employer_id ? [employer_id] : [];
     const hasJobApplications = await hasTable(pool, "job_applications");
 
     const hasTitle = await hasColumn(pool, "jobposts", "title");
@@ -714,12 +717,13 @@ app.get("/api/employer/jobposts", async (req, res) => {
       JOIN districts d ON sd.district_id = d.id
       JOIN provinces p ON d.province_id = p.id
       ${hasJobApplications ? "LEFT JOIN job_applications ja ON ja.jobpost_id = jp.jobpost_id" : ""}
+      ${employerFilter}
       GROUP BY jp.jobpost_id, ${titleExpr}, jt.job_type, p.name_th, jp.approval_status, jp.wage_amount, jp.created_at
       ORDER BY jp.created_at DESC
       LIMIT 50
     `;
 
-    const { rows } = await pool.query(sql);
+    const { rows } = await pool.query(sql, params);
     res.json(rows);
   } catch (err) {
     console.error("🚫 /employer/jobposts error:", err);
@@ -729,6 +733,9 @@ app.get("/api/employer/jobposts", async (req, res) => {
 
 app.get("/api/employer/applicants", async (req, res) => {
   try {
+    const { employer_id } = req.query;
+    const employerFilter = employer_id ? "AND jp.employer_id = $1" : "";
+    const params = employer_id ? [employer_id] : [];
     const hasJobApplications = await hasTable(pool, "job_applications");
     if (!hasJobApplications) return res.json([]);
 
@@ -749,11 +756,12 @@ app.get("/api/employer/applicants", async (req, res) => {
       JOIN sub_districts sd ON jp.sub_district_id = sd.id
       JOIN districts d ON sd.district_id = d.id
       JOIN provinces p ON d.province_id = p.id
+      WHERE 1=1 ${employerFilter}
       ORDER BY ja.applied_at DESC
       LIMIT 50
     `;
 
-    const { rows } = await pool.query(sql);
+    const { rows } = await pool.query(sql, params);
     res.json(rows);
   } catch (err) {
     console.error("🚫 /employer/applicants error:", err);
@@ -885,6 +893,9 @@ app.get("/api/employer/completed-jobs", async (req, res) => {
     if (!hasEmployments || !hasJobApplications || !hasJobposts) return res.json([]);
     const hasEmploymentCreated = await hasColumn(pool, "employments", "created_at");
     const orderExpr = hasEmploymentCreated ? "e.created_at" : "ja.applied_at";
+    const { employer_id } = req.query;
+    const employerFilter = employer_id ? "AND jp.employer_id = $1" : "";
+    const params = employer_id ? [employer_id] : [];
 
     const sql = `
       SELECT
@@ -900,10 +911,11 @@ app.get("/api/employer/completed-jobs", async (req, res) => {
       JOIN sub_districts sd ON jp.sub_district_id = sd.id
       JOIN districts d ON sd.district_id = d.id
       JOIN provinces p ON d.province_id = p.id
+      WHERE 1=1 ${employerFilter}
       ORDER BY ${orderExpr} DESC
       LIMIT 50
     `;
-    const { rows } = await pool.query(sql);
+    const { rows } = await pool.query(sql, params);
     res.json(rows);
   } catch (err) {
     console.error("🚫 /api/employer/completed-jobs error:", err);
@@ -918,6 +930,9 @@ app.get("/api/employer/notifications", async (req, res) => {
     if (!hasJobposts) return res.json([]);
     const hasTitle = await hasColumn(pool, "jobposts", "title");
     const titleExpr = hasTitle ? "jp.title" : "jt.job_type";
+    const { employer_id } = req.query;
+    const employerFilter = employer_id ? "AND jp.employer_id = $1" : "";
+    const params = employer_id ? [employer_id] : [];
 
     const sql = `
       SELECT
@@ -928,13 +943,214 @@ app.get("/api/employer/notifications", async (req, res) => {
       FROM jobposts jp
       JOIN job_types jt ON jp.job_type_id = jt.job_type_id
       WHERE jp.approval_status IS NULL OR jp.approval_status IN ('Pending')
+      ${employerFilter}
       ORDER BY jp.created_at DESC
       LIMIT 10
     `;
-    const { rows } = await pool.query(sql);
+    const { rows } = await pool.query(sql, params);
     res.json(rows);
   } catch (err) {
     console.error("🚫 /api/employer/notifications error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// KPI summary for employer dashboard
+app.get("/api/employer/kpis", async (req, res) => {
+  try {
+    const { employer_id } = req.query;
+
+    const employerFilter = employer_id ? "AND jp.employer_id = $1" : "";
+    const params = employer_id ? [employer_id] : [];
+
+    const hasWorkersNeeded = await hasColumn(pool, "jobposts", "workers_needed");
+
+    const sql = `
+      WITH jp AS (
+        SELECT * FROM jobposts ${employerFilter ? "WHERE 1=1 " + employerFilter : ""}
+      ),
+      apps AS (
+        SELECT COUNT(*)::int AS total_apps
+        FROM job_applications ja
+        JOIN jp ON ja.jobpost_id = jp.jobpost_id
+      ),
+      hires AS (
+        SELECT COUNT(*)::int AS total_hired
+        FROM employments e
+        JOIN job_applications ja ON e.job_application_id = ja.job_application_id
+        JOIN jp ON ja.jobpost_id = jp.jobpost_id
+      ),
+      completed AS (
+        SELECT COUNT(*)::int AS total_completed
+        FROM employments e
+        JOIN job_applications ja ON e.job_application_id = ja.job_application_id
+        JOIN jp ON ja.jobpost_id = jp.jobpost_id
+        ${await hasColumn(pool, "employments", "employment_status") ? "WHERE e.employment_status = 'completed'" : ""}
+      )
+      SELECT
+        (SELECT COUNT(*) FROM jp WHERE approval_status = 'Approved')::int AS active_jobs,
+        (SELECT total_apps FROM apps) AS total_applications,
+        (SELECT total_hired FROM hires) AS workers_hired,
+        (SELECT total_completed FROM completed) AS completed_jobs,
+        ${
+          hasWorkersNeeded
+            ? "(SELECT COALESCE(SUM(workers_needed),0) FROM jp) - (SELECT total_hired FROM hires) AS open_positions"
+            : "0 AS open_positions"
+        }
+    `;
+
+    const { rows } = await pool.query(sql, params);
+    res.json(rows[0]);
+  } catch (err) {
+    console.error("🚫 /api/employer/kpis error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Applications trend (last 14 days)
+app.get("/api/employer/applications/trend", async (req, res) => {
+  try {
+    const { employer_id } = req.query;
+    const employerFilter = employer_id ? "AND jp.employer_id = $1" : "";
+    const params = employer_id ? [employer_id] : [];
+
+    const sql = `
+      SELECT
+        to_char(date(ja.applied_at), 'YYYY-MM-DD') AS day,
+        COUNT(*)::int AS applications
+      FROM job_applications ja
+      JOIN jobposts jp ON ja.jobpost_id = jp.jobpost_id
+      WHERE ja.applied_at >= NOW() - INTERVAL '14 days'
+      ${employerFilter}
+      GROUP BY day
+      ORDER BY day
+    `;
+    const { rows } = await pool.query(sql, params);
+    res.json(rows);
+  } catch (err) {
+    console.error("🚫 /api/employer/applications/trend error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Hiring funnel
+app.get("/api/employer/hiring-funnel", async (req, res) => {
+  try {
+    const { employer_id } = req.query;
+    const employerFilter = employer_id ? "AND jp.employer_id = $1" : "";
+    const params = employer_id ? [employer_id] : [];
+    const hasStatus = await hasColumn(pool, "job_applications", "status");
+    const hasEmploymentStatus = await hasColumn(pool, "employments", "employment_status");
+
+    const sql = `
+      SELECT
+        (SELECT COUNT(*) FROM job_applications ja JOIN jobposts jp ON ja.jobpost_id = jp.jobpost_id ${employerFilter})::int AS applications,
+        ${
+          hasStatus
+            ? `(SELECT COUNT(*) FROM job_applications ja JOIN jobposts jp ON ja.jobpost_id = jp.jobpost_id ${employerFilter} AND ja.status = 'approved')::int`
+            : "0"
+        } AS approved,
+        (SELECT COUNT(*) FROM employments e JOIN job_applications ja ON e.job_application_id = ja.job_application_id JOIN jobposts jp ON ja.jobpost_id = jp.jobpost_id ${employerFilter})::int AS hired,
+        ${
+          hasEmploymentStatus
+            ? `(SELECT COUNT(*) FROM employments e JOIN job_applications ja ON e.job_application_id = ja.job_application_id JOIN jobposts jp ON ja.jobpost_id = jp.jobpost_id ${employerFilter} AND e.employment_status = 'completed')::int`
+            : "0"
+        } AS completed
+    `;
+
+    const { rows } = await pool.query(sql, params);
+    res.json(rows[0]);
+  } catch (err) {
+    console.error("🚫 /api/employer/hiring-funnel error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Job status distribution
+app.get("/api/employer/job-status", async (req, res) => {
+  try {
+    const { employer_id } = req.query;
+    const employerFilter = employer_id ? "AND jp.employer_id = $1" : "";
+    const params = employer_id ? [employer_id] : [];
+
+    const sql = `
+      SELECT
+        COALESCE(jp.approval_status::text, 'Unknown') AS status,
+        COUNT(*)::int AS total
+      FROM jobposts jp
+      WHERE 1=1 ${employerFilter ? " " + employerFilter : ""}
+      GROUP BY status
+      ORDER BY total DESC
+    `;
+    const { rows } = await pool.query(sql, params);
+    res.json(rows);
+  } catch (err) {
+    console.error("🚫 /api/employer/job-status error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Active workers (employments)
+app.get("/api/employer/active-workers", async (req, res) => {
+  try {
+    const { employer_id } = req.query;
+    const employerFilter = employer_id ? "AND jp.employer_id = $1" : "";
+    const params = employer_id ? [employer_id] : [];
+
+    const sql = `
+      SELECT
+        e.employment_id,
+        ja.job_seeker_id,
+        jt.job_type AS title,
+        p.name_th AS province,
+        ja.applied_at::date AS applied_at
+      FROM employments e
+      JOIN job_applications ja ON e.job_application_id = ja.job_application_id
+      JOIN jobposts jp ON ja.jobpost_id = jp.jobpost_id
+      JOIN job_types jt ON jp.job_type_id = jt.job_type_id
+      JOIN sub_districts sd ON jp.sub_district_id = sd.id
+      JOIN districts d ON sd.district_id = d.id
+      JOIN provinces p ON d.province_id = p.id
+      WHERE 1=1 ${employerFilter ? employerFilter : ""}
+      ORDER BY ja.applied_at DESC
+      LIMIT 30
+    `;
+    const { rows } = await pool.query(sql, params);
+    res.json(rows);
+  } catch (err) {
+    console.error("🚫 /api/employer/active-workers error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Recent applications
+app.get("/api/employer/recent-applications", async (req, res) => {
+  try {
+    const { employer_id } = req.query;
+    const employerFilter = employer_id ? "AND jp.employer_id = $1" : "";
+    const params = employer_id ? [employer_id] : [];
+
+    const sql = `
+      SELECT
+        ja.job_application_id,
+        ja.job_seeker_id,
+        jt.job_type AS job_title,
+        ja.applied_at::date AS applied_at,
+        p.name_th AS province
+      FROM job_applications ja
+      JOIN jobposts jp ON ja.jobpost_id = jp.jobpost_id
+      JOIN job_types jt ON jp.job_type_id = jt.job_type_id
+      JOIN sub_districts sd ON jp.sub_district_id = sd.id
+      JOIN districts d ON sd.district_id = d.id
+      JOIN provinces p ON d.province_id = p.id
+      WHERE 1=1 ${employerFilter ? employerFilter : ""}
+      ORDER BY ja.applied_at DESC
+      LIMIT 20
+    `;
+    const { rows } = await pool.query(sql, params);
+    res.json(rows);
+  } catch (err) {
+    console.error("🚫 /api/employer/recent-applications error:", err);
     res.status(500).json({ error: err.message });
   }
 });
@@ -944,6 +1160,9 @@ app.get("/api/employer/applicants/daily", async (req, res) => {
   try {
     const hasJobApplications = await hasTable(pool, "job_applications");
     if (!hasJobApplications) return res.json([]);
+    const { employer_id } = req.query;
+    const employerFilter = employer_id ? "AND jp.employer_id = $1" : "";
+    const params = employer_id ? [employer_id] : [];
 
     const sql = `
       SELECT
@@ -951,10 +1170,11 @@ app.get("/api/employer/applicants/daily", async (req, res) => {
         COUNT(*)::int AS applications
       FROM job_applications ja
       WHERE ja.applied_at >= NOW() - INTERVAL '7 days'
+      ${employerFilter}
       GROUP BY day
       ORDER BY day
     `;
-    const { rows } = await pool.query(sql);
+    const { rows } = await pool.query(sql, params);
     res.json(rows);
   } catch (err) {
     console.error("🚫 /api/employer/applicants/daily error:", err);

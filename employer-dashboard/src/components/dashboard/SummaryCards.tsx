@@ -1,32 +1,31 @@
-import { FileText, Users, Briefcase, CheckCircle } from "lucide-react";
+import { FileText, Users, Briefcase, CheckCircle, Target } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { fetchJson } from "@/lib/api";
 
-type Overview = {
-  total_jobposts: number;
+type Kpis = {
+  active_jobs: number;
   total_applications: number;
-  unique_applicants: number;
-  total_employments: number;
-  conversion_rate: number;
-  total_jobseekers: number;
-  new_jobseekers_in_range: number;
+  workers_hired: number;
+  completed_jobs: number;
+  open_positions: number;
 };
 
 const SummaryCards = () => {
-  const { data, isLoading, error } = useQuery<Overview>({
-    queryKey: ["overview"],
-    queryFn: () => fetchJson<Overview>("/dashboard/overview"),
+  const { data, isLoading, error } = useQuery<Kpis>({
+    queryKey: ["employer-kpis"],
+    queryFn: () => fetchJson<Kpis>("/api/employer/kpis"),
   });
 
   const cards = [
-    { title: "Active Jobs", value: data?.total_jobposts ?? "–", icon: FileText, desc: "ทั้งหมดในระบบ" },
-    { title: "Total Applicants", value: data?.total_applications ?? "–", icon: Users, desc: "ใบสมัครทั้งหมด" },
-    { title: "In Progress", value: data?.unique_applicants ?? "–", icon: Briefcase, desc: "ผู้สมัครไม่ซ้ำ" },
-    { title: "Completed", value: data?.total_employments ?? "–", icon: CheckCircle, desc: "การจ้างงานสำเร็จ" },
+    { title: "Active Jobs", value: data?.active_jobs ?? "–", icon: FileText, desc: "อนุมัติแล้ว" },
+    { title: "Total Applications", value: data?.total_applications ?? "–", icon: Users, desc: "ใบสมัครทั้งหมด" },
+    { title: "Workers Hired", value: data?.workers_hired ?? "–", icon: Briefcase, desc: "จ้างแล้ว" },
+    { title: "Completed Jobs", value: data?.completed_jobs ?? "–", icon: CheckCircle, desc: "เสร็จสมบูรณ์" },
+    { title: "Open Positions", value: data?.open_positions ?? "–", icon: Target, desc: "อัตราที่เหลือ" },
   ];
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
       {cards.map((card) => (
         <div key={card.title} className="rounded-lg bg-card p-5 shadow-sm border border-border">
           <div className="flex items-center justify-between">

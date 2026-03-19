@@ -6,7 +6,7 @@ import { fetchJson } from "@/lib/api";
 type ApplicantRow = {
   job_application_id: number;
   job_seeker_id: number;
-  status: string;
+  status?: string;
   applied_at: string;
   job_title: string;
   province: string;
@@ -23,7 +23,7 @@ const statusMap: Record<string, { label: string; className: string }> = {
 const ApplicantsTable = () => {
   const { data, isLoading, error } = useQuery<ApplicantRow[]>({
     queryKey: ["employer-applicants"],
-    queryFn: () => fetchJson<ApplicantRow[]>("/api/employer/applicants"),
+    queryFn: () => fetchJson<ApplicantRow[]>("/api/employer/recent-applications"),
   });
 
   const [search, setSearch] = useState("");
