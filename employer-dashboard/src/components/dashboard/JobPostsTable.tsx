@@ -126,13 +126,12 @@ const JobPostsTable = () => {
                   {job.wage_amount ? `฿${job.wage_amount.toLocaleString()}` : "N/A"}
                 </td>
                 <td className="py-3">
-                  <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
-                    job.approval_status?.toLowerCase() === "approved"
+                  <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${job.approval_status?.toLowerCase() === "approved"
                       ? "bg-success/10 text-success"
                       : job.approval_status?.toLowerCase() === "pending"
                         ? "bg-warning/10 text-warning"
                         : "bg-muted text-muted-foreground"
-                  }`}>
+                    }`}>
                     {job.approval_status || "Unknown"}
                   </span>
                 </td>
@@ -174,13 +173,12 @@ const JobPostsTable = () => {
                 <p className="font-medium text-card-foreground">{job.title}</p>
                 <p className="text-xs text-muted-foreground mt-0.5">{job.province} · {job.posted_date}</p>
               </div>
-              <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
-                job.approval_status?.toLowerCase() === "approved"
+              <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${job.approval_status?.toLowerCase() === "approved"
                   ? "bg-success/10 text-success"
                   : job.approval_status?.toLowerCase() === "pending"
                     ? "bg-warning/10 text-warning"
                     : "bg-muted text-muted-foreground"
-              }`}>
+                }`}>
                 {job.approval_status || "Unknown"}
               </span>
             </div>

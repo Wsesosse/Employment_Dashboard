@@ -1,12 +1,5 @@
 import {
   LayoutDashboard,
-  FileText,
-  Users,
-  Briefcase,
-  CheckSquare,
-  BarChart3,
-  UserCircle,
-  Settings,
   Building2,
   LogOut,
 } from "lucide-react";
@@ -31,12 +24,6 @@ interface EmployerSidebarProps {
 
 const menuItems = [
   { id: "dashboard", title: "Dashboard", icon: LayoutDashboard },
-  { id: "jobposts", title: "Job Posts", icon: FileText },
-  { id: "applicants", title: "Applicants", icon: Users },
-  { id: "ongoing", title: "Ongoing Jobs", icon: Briefcase },
-  { id: "completed", title: "Completed", icon: CheckSquare },
-  { id: "reports", title: "Reports", icon: BarChart3 },
-  { id: "profile", title: "Profile", icon: UserCircle },
 ];
 
 const EmployerSidebar = ({ activeMenu, onMenuChange }: EmployerSidebarProps) => {
@@ -80,12 +67,7 @@ const EmployerSidebar = ({ activeMenu, onMenuChange }: EmployerSidebarProps) => 
 
       <SidebarFooter className="p-2">
         <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton className="text-sidebar-foreground hover:bg-sidebar-accent">
-              <Settings className="h-4 w-4" />
-              {!collapsed && <span>Settings</span>}
-            </SidebarMenuButton>
-          </SidebarMenuItem>
+
           <SidebarMenuItem>
             <SidebarMenuButton className="text-sidebar-foreground hover:bg-sidebar-accent">
               <LogOut className="h-4 w-4" />
